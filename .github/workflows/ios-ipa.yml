@@ -1,0 +1,48 @@
+name: Build Unsigned iOS IPA (GeoOrbit)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build & Archive (Unsigned)
+        run: |
+          xcodebuild archive \
+            -project GeoOrbit.xcodeproj \
+            -scheme GeoOrbit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/GeoOrbit.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package GBox-compatible IPA
+        run: |
+          mkdir -p "$PWD/build/ipa/Payload"
+          cp -R "$PWD/build/GeoOrbit.xcarchive/Products/Applications/GeoOrbit.app" "$PWD/build/ipa/Payload/"
+          cd "$PWD/build/ipa"
+          zip -qr -X GeoOrbit_v1.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeoOrbit-iOS-IPA
+          path: build/ipa/GeoOrbit_v1.ipa
+          retention-days: 30

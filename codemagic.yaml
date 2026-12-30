@@ -20,7 +20,7 @@ workflows:
             elif [ -f "unpacked_project/GeoOrbit/project.yml" ]; then
               WORK_DIR="unpacked_project/GeoOrbit"
             else
-              echo "ERROR: project.yml not found inside GeoOrbit_iOS.zip!"
+              echo "ERROR: project.yml not found!"
               ls -la unpacked_project
               exit 1
             fi
@@ -36,7 +36,6 @@ workflows:
             WORK_DIR="unpacked_project"
           fi
           echo "WORK_DIR=$WORK_DIR" >> $CM_ENV
-          echo "Using WORK_DIR=$WORK_DIR"
 
       - name: Install XcodeGen and generate Xcode project
         script: |
@@ -45,42 +44,36 @@ workflows:
           cd "$WORK_DIR"
           xcodegen generate
 
-      - name: Build Unsigned Release App (iphoneos)
+      - name: Build Unsigned Archive (iphoneos)
         script: |
           set -e
           cd "$WORK_DIR"
-          xcodebuild \
+          xcodebuild archive \
             -project GeoOrbit.xcodeproj \
             -scheme GeoOrbit \
-            -sdk iphoneos \
             -configuration Release \
-            -derivedDataPath "$CM_BUILD_DIR/build/DerivedData" \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/build/GeoOrbit.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            clean build
+            DEVELOPMENT_TEAM=""
 
-      - name: Package and verify GBox-compatible IPA
+      - name: Package GBox-compatible IPA
         script: |
           set -e
-          APP_PATH="$CM_BUILD_DIR/build/DerivedData/Build/Products/Release-iphoneos/GeoOrbit.app"
-          if [ ! -f "$APP_PATH/Info.plist" ]; then
-            echo "ERROR: Info.plist missing in $APP_PATH!"
-            ls -la "$APP_PATH"
-            exit 1
-          fi
+          APP_PATH="$CM_BUILD_DIR/build/GeoOrbit.xcarchive/Products/Applications/GeoOrbit.app"
+          test -f "$APP_PATH/Info.plist"
 
           rm -rf "$CM_BUILD_DIR/build/Payload" "$CM_BUILD_DIR/build/"*.ipa
           mkdir -p "$CM_BUILD_DIR/build/Payload"
-          cp -R "$APP_PATH" "$CM_BUILD_DIR/build/Payload/GeoOrbit.app"
+          cp -R "$APP_PATH" "$CM_BUILD_DIR/build/Payload/"
 
-          IPA_NAME="GeoOrbit_b${CM_BUILD_NUMBER:-2}.ipa"
+          IPA_NAME="GeoOrbit_v${CM_BUILD_NUMBER:-3}.ipa"
           cd "$CM_BUILD_DIR/build"
-          zip -qr -X "$IPA_NAME" Payload
-
-          echo "=== VERIFYING IPA STRUCTURE ==="
-          unzip -l "$IPA_NAME" | grep "Payload/GeoOrbit.app/Info.plist"
+          zip -r "$IPA_NAME" Payload
+          unzip -t "$IPA_NAME" > /dev/null
           ls -lh "$IPA_NAME"
 
     artifacts:

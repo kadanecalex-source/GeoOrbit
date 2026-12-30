@@ -1,0 +1,70 @@
+workflows:
+  ios-unsigned-ipa:
+    name: GeoOrbit — Build Unsigned IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: 26.4
+    triggering:
+      cancel_previous_builds: true
+    scripts:
+      - name: Prepare project directory
+        script: |
+          set -e
+          if [ -f "project.yml" ]; then
+            WORK_DIR="."
+          else
+            mkdir -p unpacked_project
+            for archive in *.zip; do
+              if [ -f "$archive" ]; then
+                echo "Unpacking $archive..."
+                unzip -o -q "$archive" -d unpacked_project
+              fi
+            done
+            if [ -f "unpacked_project/project.yml" ]; then
+              WORK_DIR="unpacked_project"
+            elif [ -f "unpacked_project/GeoOrbit/project.yml" ]; then
+              WORK_DIR="unpacked_project/GeoOrbit"
+            else
+              echo "ERROR: project.yml not found!"
+              ls -la
+              exit 1
+            fi
+          fi
+          echo "WORK_DIR=$WORK_DIR" >> $CM_ENV
+          echo "Using WORK_DIR=$WORK_DIR"
+
+      - name: Install XcodeGen and generate Xcode project
+        script: |
+          set -e
+          brew install xcodegen
+          cd "$WORK_DIR"
+          xcodegen generate
+
+      - name: Build Unsigned Archive (iphoneos)
+        script: |
+          set -e
+          cd "$WORK_DIR"
+          xcodebuild archive \
+            -project GeoOrbit.xcodeproj \
+            -scheme GeoOrbit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/build/GeoOrbit.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package GBox-compatible IPA
+        script: |
+          set -e
+          mkdir -p "$CM_BUILD_DIR/build/Payload"
+          cp -R "$CM_BUILD_DIR/build/GeoOrbit.xcarchive/Products/Applications/GeoOrbit.app" "$CM_BUILD_DIR/build/Payload/"
+          cd "$CM_BUILD_DIR/build"
+          zip -qr -X GeoOrbit_v1.ipa Payload
+          ls -lh GeoOrbit_v1.ipa
+
+    artifacts:
+      - build/*.ipa
